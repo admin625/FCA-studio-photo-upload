@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Upload Studio Photos - FCA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-gray-50">
+  <div class="min-h-screen p-4 max-w-2xl mx-auto">
+    <!-- Header -->
+    <div class="bg-white rounded-lg shadow-sm p-6 mb-4">
+      <h1 class="text-2xl font-bold text-gray-900 mb-2">Studio Photo Library</h1>
+      <p class="text-gray-600">Upload photos for your instructors</p>
+      <p class="text-sm text-blue-600 font-medium mt-2" id="studioName">Loading studio...</p>
+    </div>
+
+    <!-- Login Section (shown first) -->
+    <div id="loginSection" class="bg-white rounded-lg shadow-sm p-6 mb-4">
+      <h2 class="text-lg font-semibold mb-4">Studio Owner Login</h2>
+      <input 
+        type="email" 
+        id="ownerEmail"
+        placeholder="Your email (studio owner)"
+        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base mb-4"
+      >
+      <button 
+        id="loginBtn"
+        class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold text-base hover:bg-blue-700"
+      >
+        Continue
+      </button>
+      <p class="text-xs text-gray-500 mt-2">Enter your studio owner email to upload photos</p>
+    </div>
+
+    <!-- Upload Section (hidden until logged in) -->
+    <div id="uploadSection" class="hidden">
+      <!-- Photo Selection -->
+      <div class="bg-white rounded-lg shadow-sm p-6 mb-4">
+        <label class="block mb-4">
+          <span class="text-sm font-medium text-gray-700 block mb-2">Select Photos</span>
+          <input 
+            type="file" 
+            id="photoInput"
+            accept="image/*" 
+            multiple 
+            capture="environment"
+            class="block w-full text-sm text-gray-500
+              file:mr-4 file:py-3 file:px-4
+              file:rounded-lg file:border-0
+              file:text-sm file:font-semibold
+              file:bg-blue-50 file:text-blue-700
+              hover:file:bg-blue-100
+              cursor-pointer"
+          >
+        </label>
+        
+        <!-- Tag Input -->
+        <div class="mb-4">
+          <label class="text-sm font-medium text-gray-700 block mb-2">
+            Tags (comma-separated)
+          </label>
+          <input 
+            type="text" 
+            id="tagInput"
+            placeholder="instructor:Sarah, class_type:yoga"
+            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base"
+          >
+          <p class="text-xs text-gray-500 mt-1">Tag photos so instructors can find them easily</p>
+        </div>
+
+        <!-- Quick Tag Buttons -->
+        <div class="mb-4">
+          <p class="text-sm font-medium text-gray-700 mb-2">Quick Tags (click to add)</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="quick-tag px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-blue-100" data-tag="class_type:yoga">Yoga</button>
+            <button type="button" class="quick-tag px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-blue-100" data-tag="class_type:spin">Spin</button>
+            <button type="button" class="quick-tag px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-blue-100" data-tag="class_type:pilates">Pilates</button>
+            <button type="button" class="quick-tag px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-blue-100" data-tag="class_type:barre">Barre</button>
+            <button type="button" class="quick-tag px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-blue-100" data-tag="setting:studio">Studio</button>
+            <button type="button" class="quick-tag px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-blue-100" data-tag="setting:outdoor">Outdoor</button>
+          </div>
+        </div>
+
+        <!-- Upload Button -->
+        <button 
+          id="uploadBtn"
+          class="w-full bg-blue-600 text-white py-4 rounded-lg font-semibold text-base hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+          disabled
+        >
+          Upload Photos
+        </button>
+      </div>
+
+      <!-- Preview Section -->
+      <div id="previewSection" class="bg-white rounded-lg shadow-sm p-6 mb-4 hidden">
+        <h2 class="text-lg font-semibold mb-4">Photos Selected (<span id="photoCount">0</span>)</h2>
+        <div id="previewGrid" class="grid grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- Progress -->
+      <div id="uploadProgress" class="bg-white rounded-lg shadow-sm p-6 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-medium">Uploading...</span>
+          <span id="progressText" class="text-sm text-gray-600">0/0</span>
+        </div>
+        <div class="w-full bg-gray-200 rounded-full h-2">
+          <div id="progressBar" class="bg-blue-600 h-2 rounded-full transition-all" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Success Message -->
+      <div id="successMessage" class="bg-green-50 border border-green-200 rounded-lg p-4 mb-4 hidden">
+        <p class="text-green-800 font-semibold">✅ Photos uploaded successfully!</p>
+        <p class="text-green-700 text-sm mt-1">Your instructors can now use these photos.</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // Supabase configuration
+    const SUPABASE_URL = 'https://kidgcrqxrfcbsaeguwop.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtpZGdjcnF4cmZjYnNhZWd1d29wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzY3OTEyNjEsImV4cCI6MjA1MjM2NzI2MX0.4lgCZRGIK_qS8FKVBCMmCrm-_0pDlUDgqBMNysvmT-o';
+    
+    const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    let studioData = null;
+    let selectedFiles = [];
+
+    // Elements
+    const loginSection = document.getElementById('loginSection');
+    const uploadSection = document.getElementById('uploadSection');
+    const loginBtn = document.getElementById('loginBtn');
+    const ownerEmail = document.getElementById('ownerEmail');
+    const studioName = document.getElementById('studioName');
+    const photoInput = document.getElementById('photoInput');
+    const tagInput = document.getElementById('tagInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const previewSection = document.getElementById('previewSection');
+    const previewGrid = document.getElementById('previewGrid');
+    const photoCount = document.getElementById('photoCount');
+    const uploadProgress = document.getElementById('uploadProgress');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const successMessage = document.getElementById('successMessage');
+
+    // Login
+    loginBtn.addEventListener('click', async () => {
+      const email = ownerEmail.value.trim().toLowerCase();
+      if (!email) {
+        alert('Please enter your email');
+        return;
+      }
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'Checking...';
+
+      try {
+        // Check if this email owns a studio
+        const { data, error } = await supabase
+          .from('studio_accounts')
+          .select('*')
+          .eq('owner_email', email)
+          .single();
+
+        if (error || !data) {
+          alert('No studio account found for this email. Please contact support.');
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'Continue';
+          return;
+        }
+
+        studioData = data;
+        studioName.textContent = `${data.studio_name} (${data.plan_type})`;
+        
+        // Show upload section
+        loginSection.classList.add('hidden');
+        uploadSection.classList.remove('hidden');
+
+      } catch (err) {
+        console.error('Login error:', err);
+        alert('Error checking studio account. Please try again.');
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Continue';
+      }
+    });
+
+    // Quick tag buttons
+    document.querySelectorAll('.quick-tag').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tag = btn.dataset.tag;
+        const current = tagInput.value.trim();
+        if (current) {
+          tagInput.value = current + ', ' + tag;
+        } else {
+          tagInput.value = tag;
+        }
+      });
+    });
+
+    // Photo selection
+    photoInput.addEventListener('change', (e) => {
+      selectedFiles = Array.from(e.target.files);
+      
+      if (selectedFiles.length > 0) {
+        uploadBtn.disabled = false;
+        showPreviews();
+      } else {
+        uploadBtn.disabled = true;
+        previewSection.classList.add('hidden');
+      }
+    });
+
+    // Show photo previews
+    function showPreviews() {
+      previewGrid.innerHTML = '';
+      photoCount.textContent = selectedFiles.length;
+      previewSection.classList.remove('hidden');
+
+      selectedFiles.forEach((file, index) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const div = document.createElement('div');
+          div.className = 'relative';
+          div.innerHTML = `
+            <img src="${e.target.result}" class="w-full h-32 object-cover rounded-lg" />
+            <div class="absolute top-2 right-2 bg-black bg-opacity-60 text-white text-xs px-2 py-1 rounded">
+              ${Math.round(file.size / 1024)}KB
+            </div>
+          `;
+          previewGrid.appendChild(div);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Upload photos
+    uploadBtn.addEventListener('click', async () => {
+      if (selectedFiles.length === 0) {
+        alert('Please select photos first');
+        return;
+      }
+
+      if (!studioData) {
+        alert('Studio data not loaded. Please refresh and try again.');
+        return;
+      }
+
+      // Get tags
+      const tagsText = tagInput.value.trim();
+      const tags = tagsText ? tagsText.split(',').map(t => t.trim()).filter(t => t) : [];
+
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = 'Uploading...';
+      uploadProgress.classList.remove('hidden');
+      successMessage.classList.add('hidden');
+
+      let uploaded = 0;
+      const total = selectedFiles.length;
+
+      for (const file of selectedFiles) {
+        try {
+          // Generate unique filename
+          const fileExt = file.name.split('.').pop();
+          const fileName = `${studioData.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+
+          // Upload to Supabase Storage
+          const { data: uploadData, error: uploadError } = await supabase.storage
+            .from('client-photos')
+            .upload(fileName, file, {
+              cacheControl: '3600',
+              upsert: false
+            });
+
+          if (uploadError) throw uploadError;
+
+          // Get public URL
+          const { data: urlData } = supabase.storage
+            .from('client-photos')
+            .getPublicUrl(fileName);
+
+          // Save metadata to database
+          const { error: dbError } = await supabase
+            .from('studio_photos')
+            .insert({
+              studio_id: studioData.id,
+              photo_url: urlData.publicUrl,
+              file_name: file.name,
+              file_size: file.size,
+              tags: tags,
+              uploaded_by: studioData.owner_email
+            });
+
+          if (dbError) throw dbError;
+
+          uploaded++;
+          progressBar.style.width = `${(uploaded / total) * 100}%`;
+          progressText.textContent = `${uploaded}/${total}`;
+
+        } catch (err) {
+          console.error('Upload error:', err);
+          alert(`Error uploading ${file.name}: ${err.message}`);
+        }
+      }
+
+      // Done
+      uploadProgress.classList.add('hidden');
+      successMessage.classList.remove('hidden');
+      uploadBtn.disabled = false;
+      uploadBtn.textContent = 'Upload More Photos';
+      
+      // Reset form
+      photoInput.value = '';
+      tagInput.value = '';
+      selectedFiles = [];
+      previewSection.classList.add('hidden');
+      uploadBtn.disabled = true;
+    });
+  </script>
+</body>
+</html>
